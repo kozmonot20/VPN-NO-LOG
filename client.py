@@ -9,6 +9,10 @@ from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 import websockets
 
+# Python 3.14 Windows ProactorEventLoop kapatma hatasını önler
+if os.name == "nt":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 RAW_SECRET = os.environ.get("VPN_SECRET", "Buraya_Cok_Guclu_Bir_Parola_Yaz_2026")
 KEY = hashlib.sha256(RAW_SECRET.encode("utf-8")).digest()
 
@@ -29,7 +33,6 @@ def set_windows_proxy(enable: bool, proxy_address: str = "127.0.0.1:9090"):
             winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 0)
         winreg.CloseKey(key)
 
-        # Windows ve tarayıcılara ayarın değiştiğini anında bildir
         internet_set_option = ctypes.windll.Wininet.InternetSetOptionW
         internet_set_option(0, 39, 0, 0)
         internet_set_option(0, 37, 0, 0)
@@ -143,6 +146,8 @@ async def main(ws_url: str):
     try:
         async with server:
             await server.serve_forever()
+    except asyncio.CancelledError:
+        pass
     finally:
         set_windows_proxy(False)
 
@@ -154,4 +159,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(main(target_url))
     except KeyboardInterrupt:
-        print("\n[!] VPN kapatıldı.")
+        print("\n[!] VPN temiz bir şekilde kapatıldı.")
