@@ -9,7 +9,6 @@ from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 import websockets
 
-# Python 3.14 Windows ProactorEventLoop kapatma hatasını önler
 if os.name == "nt":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
@@ -58,18 +57,30 @@ def decrypt(payload: bytes) -> bytes:
 
 async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_url: str):
     try:
-        request = await asyncio.wait_for(reader.read(4096), timeout=15.0)
+        request = await asyncio.wait_for(reader.read(8192), timeout=15.0)
         if not request:
             return
 
         first_line = request.split(b"\r\n")[0].decode("utf-8", errors="ignore")
-        if not first_line.startswith("CONNECT"):
-            return
-
         parts = first_line.split(" ")
         if len(parts) < 2:
             return
-        target = parts[1]
+
+        method = parts[0].upper()
+        is_connect = (method == "CONNECT")
+
+        if is_connect:
+            target = parts[1]
+            if ":" not in target:
+                target += ":443"
+        else:
+            # Düz HTTP isteği (http://...) gelirse host ve portu ayıkla
+            url = parts[1]
+            if url.startswith("http://"):
+                host_part = url[7:].split("/", 1)[0]
+                target = host_part if ":" in host_part else f"{host_part}:80"
+            else:
+                return
 
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
@@ -82,15 +93,21 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             ws_url,
             additional_headers=headers,
             ssl=ssl_ctx,
+            open_timeout=15.0,
             max_size=10 * 1024 * 1024
         ) as websocket:
             await websocket.send(encrypt(target.encode("utf-8")))
             resp = await asyncio.wait_for(websocket.recv(), timeout=15.0)
             if decrypt(resp) != b"OK":
+                print("[!] Sunucu tünel yanıtı doğrulamadı.")
                 return
 
-            writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            await writer.drain()
+            if is_connect:
+                writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                await writer.drain()
+            else:
+                # Düz HTTP isteğini olduğu gibi karşı tarafa ilet
+                await websocket.send(encrypt(request))
 
             async def browser_to_ws():
                 try:
@@ -126,8 +143,8 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
 
             await asyncio.gather(browser_to_ws(), ws_to_browser())
 
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[!] Bağlantı uyarısı: {type(e).__name__}: {e}")
     finally:
         try:
             writer.close()
