@@ -1,6 +1,8 @@
 import os
 import sys
 import ssl
+import winreg
+import ctypes
 import asyncio
 import hashlib
 from Crypto.Cipher import AES
@@ -12,6 +14,29 @@ KEY = hashlib.sha256(RAW_SECRET.encode("utf-8")).digest()
 
 LOCAL_HOST = "127.0.0.1"
 LOCAL_PORT = 9090
+DEFAULT_SERVER = "wss://vpn-no-log-production.up.railway.app"
+
+def set_windows_proxy(enable: bool, proxy_address: str = "127.0.0.1:9090"):
+    if os.name != "nt":
+        return
+    try:
+        reg_path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path, 0, winreg.KEY_WRITE)
+        if enable:
+            winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(key, "ProxyServer", 0, winreg.REG_SZ, proxy_address)
+        else:
+            winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 0)
+        winreg.CloseKey(key)
+
+        # Windows ve tarayıcılara ayarın değiştiğini anında bildir
+        internet_set_option = ctypes.windll.Wininet.InternetSetOptionW
+        internet_set_option(0, 39, 0, 0)
+        internet_set_option(0, 37, 0, 0)
+        durum = "AÇILDI (127.0.0.1:9090)" if enable else "KAPATILDI (Normal İnternet)"
+        print(f"[*] Windows Sistem Proxy Ayarı Otomatik {durum}")
+    except Exception as e:
+        print(f"[!] Proxy ayarı güncellenemedi: {e}")
 
 def encrypt(data: bytes) -> bytes:
     iv = os.urandom(16)
@@ -43,7 +68,6 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             return
         target = parts[1]
 
-        # Trafiği sıradan bir tarayıcı HTTPS/WebSocket isteği gibi maskele
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
             "Origin": ws_url.replace("wss://", "https://").replace("ws://", "http://")
@@ -111,18 +135,23 @@ async def main(ws_url: str):
     server = await asyncio.start_server(
         lambda r, w: handle_browser(r, w, ws_url), LOCAL_HOST, LOCAL_PORT
     )
-    print(f"[*] HTTPS Maskeli VPN İstemcisi Aktif: {LOCAL_HOST}:{LOCAL_PORT}")
-    print(f"[*] Tünel Hedefi: {ws_url}")
-    async with server:
-        await server.serve_forever()
+    print("==================================================")
+    print(f"[*] VPN-NO-LOG Aktif! Sunucu: {ws_url}")
+    print("[*] Kapatmak için Ctrl + C tuşlarına bas.")
+    print("==================================================")
+    set_windows_proxy(True, f"{LOCAL_HOST}:{LOCAL_PORT}")
+    try:
+        async with server:
+            await server.serve_forever()
+    finally:
+        set_windows_proxy(False)
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Kullanım: python client.py wss://senin-uygulaman.up.railway.app")
-        sys.exit(1)
-
-    target_url = sys.argv[1]
+    target_url = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SERVER
     if not target_url.startswith(("ws://", "wss://")):
         target_url = "wss://" + target_url
 
-    asyncio.run(main(target_url))
+    try:
+        asyncio.run(main(target_url))
+    except KeyboardInterrupt:
+        print("\n[!] VPN kapatıldı.")
