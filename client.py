@@ -5,9 +5,31 @@ import winreg
 import ctypes
 import asyncio
 import hashlib
+import subprocess
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 import websockets
+
+def auto_update():
+    if "--no-update" in sys.argv:
+        return
+    try:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        res = subprocess.run(
+            ["git", "pull"],
+            cwd=base_dir,
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        if res.returncode == 0 and "Already up to date." not in res.stdout:
+            print("[*] Yeni sürüm GitHub'dan indirildi! Yeniden başlatılıyor...")
+            os.execv(sys.executable, [sys.executable] + sys.argv + ["--no-update"])
+    except Exception:
+        pass
+
+if __name__ == "__main__":
+    auto_update()
 
 if os.name == "nt":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -74,7 +96,6 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             if ":" not in target:
                 target += ":443"
         else:
-            # Düz HTTP isteği (http://...) gelirse host ve portu ayıkla
             url = parts[1]
             if url.startswith("http://"):
                 host_part = url[7:].split("/", 1)[0]
@@ -106,7 +127,6 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                 writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 await writer.drain()
             else:
-                # Düz HTTP isteğini olduğu gibi karşı tarafa ilet
                 await websocket.send(encrypt(request))
 
             async def browser_to_ws():
@@ -169,7 +189,8 @@ async def main(ws_url: str):
         set_windows_proxy(False)
 
 if __name__ == "__main__":
-    target_url = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_SERVER
+    args = [a for a in sys.argv[1:] if a != "--no-update"]
+    target_url = args[0] if args else DEFAULT_SERVER
     if not target_url.startswith(("ws://", "wss://")):
         target_url = "wss://" + target_url
 
