@@ -1,6 +1,7 @@
 import os
 import asyncio
 import hashlib
+from http import HTTPStatus
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 import websockets
@@ -9,7 +10,6 @@ RAW_SECRET = os.environ.get("VPN_SECRET", "Buraya_Cok_Guclu_Bir_Parola_Yaz_2026"
 KEY = hashlib.sha256(RAW_SECRET.encode("utf-8")).digest()
 
 HOST = "0.0.0.0"
-# Bulut platformları (Render, Koyeb vb.) portu otomatik PORT değişkeniyle atar
 PORT = int(os.environ.get("PORT", 8585))
 
 def encrypt(data: bytes) -> bytes:
@@ -27,10 +27,15 @@ def decrypt(payload: bytes) -> bytes:
     except Exception:
         return b""
 
+async def process_request(connection, request):
+    if request.headers.get("Upgrade", "").lower() != "websocket":
+        html = "<html><body><h2>Servis Aktif</h2><p>API Gateway calisiyor.</p></body></html>"
+        return connection.respond(HTTPStatus.OK, html)
+    return None
+
 async def handle_tunnel(websocket):
     writer = None
     try:
-        # İlk pakette hedef host:port bilgisini al
         init_encrypted = await asyncio.wait_for(websocket.recv(), timeout=15.0)
         target_info = decrypt(init_encrypted).decode("utf-8", errors="ignore")
         if ":" not in target_info:
@@ -88,7 +93,13 @@ async def handle_tunnel(websocket):
 
 async def main():
     print(f"[*] HTTPS/WebSocket VPN Sunucusu Aktif ({HOST}:{PORT}) - NO-LOG")
-    async with websockets.serve(handle_tunnel, HOST, PORT, max_size=10 * 1024 * 1024):
+    async with websockets.serve(
+        handle_tunnel,
+        HOST,
+        PORT,
+        process_request=process_request,
+        max_size=10 * 1024 * 1024,
+    ):
         await asyncio.Future()
 
 if __name__ == "__main__":
