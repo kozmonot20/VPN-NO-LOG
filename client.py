@@ -118,7 +118,7 @@ async def main(ws_url: str):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Kullanım: python client.py wss://https://onrender.com")
+        print("Kullanım: python client.py wss://senin-uygulaman.up.railway.app")
         sys.exit(1)
 
     target_url = sys.argv[1]
