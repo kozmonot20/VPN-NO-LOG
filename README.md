@@ -1,46 +1,34 @@
 # 🛡️ VPN-NO-LOG
 
-**VPN-NO-LOG** is a zero-log, lightweight tunneling tool built to bypass deep packet inspection (DPI) and network restrictions by encapsulating encrypted traffic inside standard HTTPS / WebSocket (`wss://`) streams.
+**VPN-NO-LOG** encapsulates encrypted traffic inside standard HTTPS / WebSocket (`wss://`) streams to bypass network filters while keeping zero logs.
 
-## ✨ What's New & Key Features
+## ⬇️ Direct Download (Windows)
 
-* **🖥️ Modern Desktop GUI (`client_gui.py`):** Dark-mode graphical interface with one-click connect/disconnect, live session timer, real-time upload/download counters, and built-in server/password settings (`config.json`).
-* **📦 Standalone Windows Executable (`.exe`):** Can be packaged into a single portable `.exe` file with PyInstaller—no Python installation required for end users.
-* **🕵️ HTTPS / WebSocket Camouflage:** Standard HTTP browser requests to the server return a decoy API Gateway status page, while WebSocket upgrade requests open the encrypted tunnel.
-* **🔐 Dynamic-IV AES-256-CBC Encryption:** Every packet uses a fresh 16-byte random IV (`os.urandom(16)`) paired with a `SHA-256` derived key.
-* **⚙️ Automatic Windows Proxy Management:** Automatically sets the Windows system proxy (`127.0.0.1:9090`) upon connection and cleanly restores original settings on exit.
-* **🚫 Zero Logging (No-Log):** No IP addresses, browsing history, or traffic logs are ever written to disk.
+* 👉 **[Download VPN-NO-LOG.exe (Windows 64-bit)](./VPN-NO-LOG.exe)**
 
-## 📂 Repository Structure
+> **Note:** Because this standalone executable is unsigned, Windows SmartScreen may warn you on first launch. Select **"More info" → "Run anyway"** to proceed.
 
-* `server.py` — Cloud WebSocket relay and HTTP camouflage server (Railway ready).
-* `client_gui.py` — Modern Tkinter desktop client with `config.json` persistence and traffic stats.
-* `client.py` — Lightweight CLI/terminal client with automatic `git pull` updates.
-* `requirements.txt` — Core dependencies (`pycryptodome`, `websockets`).
-* `Procfile` — Process declaration for cloud hosting (`web: python server.py`).
+## ✨ Highlights
 
-## 🚀 Quick Start
+* **Desktop Interface (`client_gui.py`):** Dark-themed app with one-click connect, session timer, live bandwidth stats, and persistent `config.json` settings.
+* **Traffic Camouflage:** Browser HTTP requests receive an API Gateway status page; WebSocket upgrades launch the encrypted tunnel.
+* **End-to-End Encryption:** Uses AES-256-CBC with a random 16-byte IV per packet and a SHA-256 derived secret key.
+* **System Proxy Automation:** Configures Windows proxy (`127.0.0.1:9090`) on connect and restores defaults when closed.
+* **Strict No-Log Design:** Stores zero connection history, IP addresses, or traffic records.
 
-### 1. Server Deployment (Railway / Cloud)
-1. Deploy this repository to [Railway](https://railway.app "Railway cloud platform").
-2. Add an environment variable named `VPN_SECRET` with a strong custom passphrase.
-3. Copy your generated `wss://` domain URL.
+## 📂 Files
 
-### 2. Desktop Client (GUI or CLI)
-```bash
-git clone https://github.com
-cd VPN-NO-LOG
-pip install -r requirements.txt
-python client_gui.py
-```
-Enter your Railway `wss://` URL and `VPN_SECRET` directly inside the app window and click **BAĞLAN (Connect)**. Settings are saved automatically to `config.json`.
+* `server.py` — Cloud WebSocket relay and HTTP decoy server.
+* `client_gui.py` — Graphical Windows client with traffic counters.
+* `client.py` — Terminal client with automatic repository updates.
+* `VPN-NO-LOG.exe` — Portable Windows 64-bit executable.
+* `requirements.txt` & `Procfile` — Dependencies and cloud deployment config.
 
-### 3. Build Standalone `.exe` (Windows)
-```bash
-pip install pyinstaller
-python -m PyInstaller --onefile --noconsole --name "VPN-NO-LOG" --hidden-import=Crypto.Cipher.AES client_gui.py
-```
-The compiled executable will appear inside the `dist/` folder.
+## 🚀 Usage
+
+1. **Server:** Deploy to Railway and set your custom `VPN_SECRET` environment variable.
+2. **Windows Executable:** Download `VPN-NO-LOG.exe`, enter your `wss://` server URL and password, and click **BAĞLAN**.
+3. **From Source:** Clone `https://github.com`, run `pip install -r requirements.txt`, and start `python client_gui.py`.
 
 ## ⚠️ Disclaimer
-Intended strictly for educational purposes, privacy research, and authorized network testing.
+Provided strictly for educational use, privacy research, and authorized testing.
