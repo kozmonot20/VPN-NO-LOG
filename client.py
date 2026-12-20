@@ -31,15 +31,13 @@ def auto_update():
 if __name__ == "__main__":
     auto_update()
 
-if os.name == "nt":
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
 RAW_SECRET = os.environ.get("VPN_SECRET", "Buraya_Cok_Guclu_Bir_Parola_Yaz_2026")
 KEY = hashlib.sha256(RAW_SECRET.encode("utf-8")).digest()
 
 LOCAL_HOST = "127.0.0.1"
 LOCAL_PORT = 9090
 DEFAULT_SERVER = "wss://vpn-no-log-production.up.railway.app"
+TUNNEL_LIMIT = asyncio.Semaphore(20)
 
 def set_windows_proxy(enable: bool, proxy_address: str = "127.0.0.1:9090"):
     if os.name != "nt":
@@ -81,7 +79,9 @@ async def test_server_connection(ws_url: str) -> bool:
     print("[*] Sunucu tüneli test ediliyor...")
     try:
         ssl_ctx = ssl.create_default_context() if ws_url.startswith("wss://") else None
-        async with websockets.connect(ws_url, ssl=ssl_ctx, open_timeout=10.0) as ws:
+        async with websockets.connect(
+            ws_url, ssl=ssl_ctx, proxy=None, open_timeout=10.0
+        ) as ws:
             await ws.send(encrypt(b"example.com:80"))
             resp = await asyncio.wait_for(ws.recv(), timeout=10.0)
             if decrypt(resp) == b"OK":
@@ -95,91 +95,94 @@ async def test_server_connection(ws_url: str) -> bool:
         return False
 
 async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_url: str):
-    try:
-        request = await asyncio.wait_for(reader.read(8192), timeout=10.0)
-        if not request:
-            return
-
-        first_line = request.split(b"\r\n")[0].decode("utf-8", errors="ignore")
-        parts = first_line.split(" ")
-        if len(parts) < 2:
-            return
-
-        method = parts[0].upper()
-        is_connect = (method == "CONNECT")
-
-        if is_connect:
-            target = parts[1]
-            if ":" not in target:
-                target += ":443"
-        else:
-            url = parts[1]
-            if url.startswith("http://"):
-                host_part = url[7:].split("/", 1)[0]
-                target = host_part if ":" in host_part else f"{host_part}:80"
-            else:
+    async with TUNNEL_LIMIT:
+        try:
+            request = await asyncio.wait_for(reader.read(8192), timeout=10.0)
+            if not request:
                 return
 
-        ssl_ctx = ssl.create_default_context() if ws_url.startswith("wss://") else None
-
-        async with websockets.connect(
-            ws_url,
-            ssl=ssl_ctx,
-            open_timeout=10.0,
-            max_size=10 * 1024 * 1024
-        ) as websocket:
-            await websocket.send(encrypt(target.encode("utf-8")))
-            resp = await asyncio.wait_for(websocket.recv(), timeout=10.0)
-            if decrypt(resp) != b"OK":
+            first_line = request.split(b"\r\n")[0].decode("utf-8", errors="ignore")
+            parts = first_line.split(" ")
+            if len(parts) < 2:
                 return
+
+            method = parts[0].upper()
+            is_connect = (method == "CONNECT")
 
             if is_connect:
-                writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-                await writer.drain()
+                target = parts[1]
+                if ":" not in target:
+                    target += ":443"
             else:
-                await websocket.send(encrypt(request))
+                url = parts[1]
+                if url.startswith("http://"):
+                    host_part = url[7:].split("/", 1)[0]
+                    target = host_part if ":" in host_part else f"{host_part}:80"
+                else:
+                    return
 
-            async def browser_to_ws():
-                try:
-                    while True:
-                        data = await reader.read(16384)
-                        if not data:
-                            break
-                        await websocket.send(encrypt(data))
-                except Exception:
-                    pass
-                finally:
+            ssl_ctx = ssl.create_default_context() if ws_url.startswith("wss://") else None
+
+            # proxy=None sayesinde istemci kendi sistem proxy'sine takılmadan doğrudan sunucuya çıkar!
+            async with websockets.connect(
+                ws_url,
+                ssl=ssl_ctx,
+                proxy=None,
+                open_timeout=15.0,
+                max_size=10 * 1024 * 1024
+            ) as websocket:
+                await websocket.send(encrypt(target.encode("utf-8")))
+                resp = await asyncio.wait_for(websocket.recv(), timeout=15.0)
+                if decrypt(resp) != b"OK":
+                    return
+
+                if is_connect:
+                    writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    await writer.drain()
+                else:
+                    await websocket.send(encrypt(request))
+
+                async def browser_to_ws():
                     try:
-                        await websocket.close()
-                    except Exception:
-                        pass
-
-            async def ws_to_browser():
-                try:
-                    async for message in websocket:
-                        if isinstance(message, bytes):
-                            raw = decrypt(message)
-                            if not raw:
+                        while True:
+                            data = await reader.read(16384)
+                            if not data:
                                 break
-                            writer.write(raw)
-                            await writer.drain()
-                except Exception:
-                    pass
-                finally:
-                    try:
-                        writer.close()
+                            await websocket.send(encrypt(data))
                     except Exception:
                         pass
+                    finally:
+                        try:
+                            await websocket.close()
+                        except Exception:
+                            pass
 
-            await asyncio.gather(browser_to_ws(), ws_to_browser())
+                async def ws_to_browser():
+                    try:
+                        async for message in websocket:
+                            if isinstance(message, bytes):
+                                raw = decrypt(message)
+                                if not raw:
+                                    break
+                                writer.write(raw)
+                                await writer.drain()
+                    except Exception:
+                        pass
+                    finally:
+                        try:
+                            writer.close()
+                        except Exception:
+                            pass
 
-    except Exception as e:
-        print(f"[!] Hata: {type(e).__name__}: {e}")
-    finally:
-        try:
-            writer.close()
+                await asyncio.gather(browser_to_ws(), ws_to_browser())
+
         except Exception:
             pass
+        finally:
+            try:
+                writer.close()
+            except Exception:
+                pass
 
 async def main(ws_url: str):
     ok = await test_server_connection(ws_url)
@@ -210,6 +213,6 @@ if __name__ == "__main__":
     try:
         asyncio.run(main(target_url))
     except KeyboardInterrupt:
-        print("\n[!] Kapatılıyor...")
+        print("\n[!] VPN temiz bir şekilde kapatıldı.")
         set_windows_proxy(False)
         os._exit(0)
