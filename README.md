@@ -51,7 +51,7 @@
 ### 2. İstemci Kurulumu (Windows)
 1. Repoyu bilgisayarınıza klonlayın:
    ```bash
-   git clone https://github.com
+   git clone https://github.com/kozmonot20/VPN-NO-LOG/
    cd VPN-NO-LOG
    ```
 2. Gerekli bağımlılıkları yükleyin:
