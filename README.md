@@ -1,71 +1,46 @@
 # 🛡️ VPN-NO-LOG
 
-**VPN-NO-LOG** is a lightweight, secure tunneling tool designed to bypass network filtering and deep packet inspection (DPI). It disguises traffic within standard HTTPS / WebSocket (`wss://`) protocol traffic and follows a zero-log (No-Log) principle.
+**VPN-NO-LOG** is a zero-log, lightweight tunneling tool built to bypass deep packet inspection (DPI) and network restrictions by encapsulating encrypted traffic inside standard HTTPS / WebSocket (`wss://`) streams.
 
----
+## ✨ What's New & Key Features
 
-## ✨ Key Features
+* **🖥️ Modern Desktop GUI (`client_gui.py`):** Dark-mode graphical interface with one-click connect/disconnect, live session timer, real-time upload/download counters, and built-in server/password settings (`config.json`).
+* **📦 Standalone Windows Executable (`.exe`):** Can be packaged into a single portable `.exe` file with PyInstaller—no Python installation required for end users.
+* **🕵️ HTTPS / WebSocket Camouflage:** Standard HTTP browser requests to the server return a decoy API Gateway status page, while WebSocket upgrade requests open the encrypted tunnel.
+* **🔐 Dynamic-IV AES-256-CBC Encryption:** Every packet uses a fresh 16-byte random IV (`os.urandom(16)`) paired with a `SHA-256` derived key.
+* **⚙️ Automatic Windows Proxy Management:** Automatically sets the Windows system proxy (`127.0.0.1:9090`) upon connection and cleanly restores original settings on exit.
+* **🚫 Zero Logging (No-Log):** No IP addresses, browsing history, or traffic logs are ever written to disk.
 
-* **🕵️ HTTPS / WebSocket Camouflage:** All tunnel traffic is carried over a standard WebSocket (`wss://`) connection. Normal browser (`HTTP GET`) requests to the server receive a fake *"Service Active - API Gateway is running."* response to evade active detection mechanisms.
-* **🔐 Strong End-to-End Encryption:** Each data packet is encrypted using **AES-256-CBC**, with a dynamically generated 16-byte random IV (`os.urandom(16)`) and a key derived using `SHA-256`.
-* **🚫 Zero Logging (No-Log):** Neither the client nor the server stores connection history, IP addresses, or traffic logs on disk.
-* **🔄 Automatic GitHub Updater (`auto_update`):** Each time the client starts, it checks the GitHub repository and automatically updates itself with `git pull` when a new version is available.
-* **⚙️ Automatic Windows Proxy Management:** When `client.py` runs, it automatically configures the Windows system proxy settings (`127.0.0.1:9090`). When closed with `Ctrl + C`, it cleanly restores the previous system settings.
-* **☁️ Cloud-Compatible Architecture:** Optimized to run smoothly on free cloud platforms that do not require credit card verification (e.g., Railway).
+## 📂 Repository Structure
 
----
+* `server.py` — Cloud WebSocket relay and HTTP camouflage server (Railway ready).
+* `client_gui.py` — Modern Tkinter desktop client with `config.json` persistence and traffic stats.
+* `client.py` — Lightweight CLI/terminal client with automatic `git pull` updates.
+* `requirements.txt` — Core dependencies (`pycryptodome`, `websockets`).
+* `Procfile` — Process declaration for cloud hosting (`web: python server.py`).
 
-## 🏗️ Architecture
+## 🚀 Quick Start
 
-```text
-[Browser / Application]
-        │  (HTTP/HTTPS Requests -> 127.0.0.1:9090)
-        ▼
-[client.py (Local Proxy)]
-        │  1. Dynamic IV + AES-256-CBC Encryption
-        │  2. WebSocket (wss://) Encapsulation (proxy=None)
-        ▼
-[Cloud Server / Railway (server.py)]
-        ├── Normal HTTP Request ──► "API Gateway is running" (Camouflage Page)
-        └── WebSocket Upgrade  ──► Decryption ──► Target Server (Internet)
+### 1. Server Deployment (Railway / Cloud)
+1. Deploy this repository to [Railway](https://railway.app "Railway cloud platform").
+2. Add an environment variable named `VPN_SECRET` with a strong custom passphrase.
+3. Copy your generated `wss://` domain URL.
+
+### 2. Desktop Client (GUI or CLI)
+```bash
+git clone https://github.com
+cd VPN-NO-LOG
+pip install -r requirements.txt
+python client_gui.py
 ```
+Enter your Railway `wss://` URL and `VPN_SECRET` directly inside the app window and click **BAĞLAN (Connect)**. Settings are saved automatically to `config.json`.
 
----
+### 3. Build Standalone `.exe` (Windows)
+```bash
+pip install pyinstaller
+python -m PyInstaller --onefile --noconsole --name "VPN-NO-LOG" --hidden-import=Crypto.Cipher.AES client_gui.py
+```
+The compiled executable will appear inside the `dist/` folder.
 
-## 📂 Project Files
-
-* `server.py`: Server script running on the cloud, handling WebSocket tunneling and HTTP camouflage.
-* `client.py`: Local proxy running on the user's computer, managing encryption, automatic updates, and the Windows registry (`winreg`).
-* `requirements.txt`: Required Python libraries (`pycryptodome`, `websockets`).
-* `Procfile`: Startup configuration for cloud deployments (`web: python server.py`).
-
----
-
-## 🚀 Installation and Usage
-
-### 1. Server Setup (Railway / Cloud)
-1. Fork this repository or connect it to your own [Railway](https://railway.app) account.
-2. Set a strong encryption password as an environment variable (replacing the default key is recommended).
-3. Railway will automatically detect the `Procfile` and `requirements.txt` files and deploy the server.
-
-### 2. Client Setup (Windows)
-1. Clone the repository to your computer:
-   ```bash
-   git clone https://github.com/kozmonot20/VPN-NO-LOG/
-   cd VPN-NO-LOG
-   ```
-2. Install the required dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Update the server address in `client.py` to your Railway domain (`wss://your-app-name.up.railway.app`).
-4. Start the client:
-   ```bash
-   python client.py
-   ```
-   > **Note:** When the program starts, it automatically tests the server connection and enables the Windows proxy setting. To close it, press `Ctrl + C` in the terminal; your proxy settings will be restored automatically.
-
----
-
-## ⚠️ Legal Disclaimer
-This project was developed for educational purposes, network security research, and privacy awareness. Users are solely responsible for any consequences arising from its use.
+## ⚠️ Disclaimer
+Intended strictly for educational purposes, privacy research, and authorized network testing.
