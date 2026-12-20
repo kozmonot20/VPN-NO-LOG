@@ -1,71 +1,71 @@
 # 🛡️ VPN-NO-LOG
 
-**VPN-NO-LOG**, ağ filtrelerini ve derin paket incelemesini (DPI) aşmak üzere tasarlanmış, trafiği standart HTTPS / WebSocket (`wss://`) protokolü içerisine gizleyen, sıfır kayıt (No-Log) prensibine dayalı hafif ve güvenli bir tünelleme aracıdır.
+**VPN-NO-LOG** is a lightweight, secure tunneling tool designed to bypass network filtering and deep packet inspection (DPI). It disguises traffic within standard HTTPS / WebSocket (`wss://`) protocol traffic and follows a zero-log (No-Log) principle.
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+## ✨ Key Features
 
-* **🕵️ HTTPS / WebSocket Kamuflajı:** Tüm tünel trafiği standart WebSocket (`wss://`) bağlantısı üzerinden taşınır. Sunucuya yapılan normal tarayıcı (`HTTP GET`) isteklerine ise sahte bir *"Servis Aktif - API Gateway çalışıyor."* yanıtı dönülerek aktif tespit mekanizmaları atlatılır.
-* **🔐 Güçlü Uçtan Uca Şifreleme:** Her veri paketi için dinamik olarak üretilen 16 baytlık rastgele IV (`os.urandom(16)`) ve `SHA-256` ile türetilmiş anahtar kullanılarak **AES-256-CBC** standardında şifrelenir.
-* **🚫 Sıfır Kayıt (No-Log):** Ne istemci ne de sunucu tarafında bağlantı geçmişi, IP adresi veya trafik logları diske kaydedilmez.
-* **🔄 Otomatik GitHub Güncelleyici (`auto_update`):** İstemci her başlatıldığında GitHub reposunu kontrol eder ve yeni bir güncelleme varsa otomatik olarak `git pull` ile kendini günceller.
-* **⚙️ Otomatik Windows Proxy Yönetimi:** `client.py` çalıştırıldığında Windows Sistem Proxy ayarlarını (`127.0.0.1:9090`) otomatik olarak yapılandırır; `Ctrl + C` ile kapatıldığında ise sistem ayarlarını temiz bir şekilde eski haline döndürür.
-* **☁️ Bulut Uyumlu Mimari:** Kredi kartı doğrulaması istemeyen ücretsiz bulut platformlarında (örn. Railway) sorunsuz çalışacak şekilde optimize edilmiştir.
+* **🕵️ HTTPS / WebSocket Camouflage:** All tunnel traffic is carried over a standard WebSocket (`wss://`) connection. Normal browser (`HTTP GET`) requests to the server receive a fake *"Service Active - API Gateway is running."* response to evade active detection mechanisms.
+* **🔐 Strong End-to-End Encryption:** Each data packet is encrypted using **AES-256-CBC**, with a dynamically generated 16-byte random IV (`os.urandom(16)`) and a key derived using `SHA-256`.
+* **🚫 Zero Logging (No-Log):** Neither the client nor the server stores connection history, IP addresses, or traffic logs on disk.
+* **🔄 Automatic GitHub Updater (`auto_update`):** Each time the client starts, it checks the GitHub repository and automatically updates itself with `git pull` when a new version is available.
+* **⚙️ Automatic Windows Proxy Management:** When `client.py` runs, it automatically configures the Windows system proxy settings (`127.0.0.1:9090`). When closed with `Ctrl + C`, it cleanly restores the previous system settings.
+* **☁️ Cloud-Compatible Architecture:** Optimized to run smoothly on free cloud platforms that do not require credit card verification (e.g., Railway).
 
 ---
 
-## 🏗️ Mimari Yapı
+## 🏗️ Architecture
 
 ```text
-[Tarayıcı / Uygulama] 
-        │  (HTTP/HTTPS İstekleri -> 127.0.0.1:9090)
+[Browser / Application]
+        │  (HTTP/HTTPS Requests -> 127.0.0.1:9090)
         ▼
-[client.py (Yerel Proxy)] 
-        │  1. Dinamik IV + AES-256-CBC Şifreleme
-        │  2. WebSocket (wss://) Kapsülleme (proxy=None)
+[client.py (Local Proxy)]
+        │  1. Dynamic IV + AES-256-CBC Encryption
+        │  2. WebSocket (wss://) Encapsulation (proxy=None)
         ▼
-[Bulut Sunucu / Railway (server.py)]
-        ├── Normal HTTP İsteği ──► "API Gateway Çalışıyor" (Kamuflaj Sayfası)
-        └── WebSocket Upgrade  ──► Şifre Çözme ──► Hedef Sunucu (İnternet)
+[Cloud Server / Railway (server.py)]
+        ├── Normal HTTP Request ──► "API Gateway is running" (Camouflage Page)
+        └── WebSocket Upgrade  ──► Decryption ──► Target Server (Internet)
 ```
 
 ---
 
-## 📂 Proje Dosyaları
+## 📂 Project Files
 
-* `server.py`: Bulut sunucusu üzerinde çalışan, WebSocket tünelleme ve HTTP kamuflaj işlemlerini yöneten sunucu betiği.
-* `client.py`: Kullanıcı bilgisayarında çalışan yerel proxy, şifreleme, otomatik güncelleme ve Windows kayıt defteri (`winreg`) yöneticisi.
-* `requirements.txt`: Gerekli Python kütüphaneleri (`pycryptodome`, `websockets`).
-* `Procfile`: Bulut dağıtımları için başlangıç yapılandırması (`web: python server.py`).
+* `server.py`: Server script running on the cloud, handling WebSocket tunneling and HTTP camouflage.
+* `client.py`: Local proxy running on the user's computer, managing encryption, automatic updates, and the Windows registry (`winreg`).
+* `requirements.txt`: Required Python libraries (`pycryptodome`, `websockets`).
+* `Procfile`: Startup configuration for cloud deployments (`web: python server.py`).
 
 ---
 
-## 🚀 Kurulum ve Kullanım
+## 🚀 Installation and Usage
 
-### 1. Sunucu Kurulumu (Railway / Bulut)
-1. Bu repoyu fork'layın veya kendi [Railway](https://railway.app) hesabınıza bağlayın.
-2. Ortam değişkeni (Environment Variable) olarak güçlü bir şifreleme parolası tanımlayın (varsayılan anahtarı değiştirmeniz önerilir).
-3. Railway, `Procfile` ve `requirements.txt` dosyalarını otomatik algılayarak sunucuyu canlıya alacaktır.
+### 1. Server Setup (Railway / Cloud)
+1. Fork this repository or connect it to your own [Railway](https://railway.app) account.
+2. Set a strong encryption password as an environment variable (replacing the default key is recommended).
+3. Railway will automatically detect the `Procfile` and `requirements.txt` files and deploy the server.
 
-### 2. İstemci Kurulumu (Windows)
-1. Repoyu bilgisayarınıza klonlayın:
+### 2. Client Setup (Windows)
+1. Clone the repository to your computer:
    ```bash
    git clone https://github.com/kozmonot20/VPN-NO-LOG/
    cd VPN-NO-LOG
    ```
-2. Gerekli bağımlılıkları yükleyin:
+2. Install the required dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-3. `client.py` içerisindeki sunucu adresini kendi Railway alan adınız (`wss://uygulama-adiniz.up.railway.app`) ile güncelleyin.
-4. İstemciyi başlatın:
+3. Update the server address in `client.py` to your Railway domain (`wss://your-app-name.up.railway.app`).
+4. Start the client:
    ```bash
    python client.py
    ```
-   > **Not:** Program açıldığında sunucu bağlantısını otomatik test eder ve Windows proxy ayarını aktif eder. Kapatmak için terminalde `Ctrl + C` tuşlarına basmanız yeterlidir; proxy ayarlarınız otomatik olarak sıfırlanacaktır.
+   > **Note:** When the program starts, it automatically tests the server connection and enables the Windows proxy setting. To close it, press `Ctrl + C` in the terminal; your proxy settings will be restored automatically.
 
 ---
 
-## ⚠️ Yasal Uyarı
-Bu proje eğitim, ağ güvenliği araştırmaları ve gizlilik farkındalığı amacıyla geliştirilmiştir. Kullanımından doğabilecek tüm sorumluluk kullanıcıya aittir.
+## ⚠️ Legal Disclaimer
+This project was developed for educational purposes, network security research, and privacy awareness. Users are solely responsible for any consequences arising from its use.
