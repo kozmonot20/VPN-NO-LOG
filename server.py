@@ -1,10 +1,11 @@
 import os
 import asyncio
 import hashlib
-from http import HTTPStatus
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 import websockets
+from websockets.http11 import Response
+from websockets.datastructures import Headers
 
 RAW_SECRET = os.environ.get("VPN_SECRET", "Buraya_Cok_Guclu_Bir_Parola_Yaz_2026")
 KEY = hashlib.sha256(RAW_SECRET.encode("utf-8")).digest()
@@ -27,10 +28,14 @@ def decrypt(payload: bytes) -> bytes:
     except Exception:
         return b""
 
-async def process_request(connection, request):
+def process_request(connection, request):
     if request.headers.get("Upgrade", "").lower() != "websocket":
-        html = "<html><body><h2>Servis Aktif</h2><p>API Gateway calisiyor.</p></body></html>"
-        return connection.respond(HTTPStatus.OK, html)
+        body = b"<html><body><h2>Servis Aktif</h2><p>API Gateway calisiyor.</p></body></html>"
+        headers = Headers([
+            ("Content-Type", "text/html; charset=utf-8"),
+            ("Content-Length", str(len(body))),
+        ])
+        return Response(200, "OK", headers, body)
     return None
 
 async def handle_tunnel(websocket):
@@ -82,8 +87,8 @@ async def handle_tunnel(websocket):
 
         await asyncio.gather(ws_to_remote(), remote_to_ws())
 
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[!] Tünel hatası: {type(e).__name__}")
     finally:
         if writer:
             try:
