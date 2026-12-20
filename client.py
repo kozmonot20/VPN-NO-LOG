@@ -77,9 +77,26 @@ def decrypt(payload: bytes) -> bytes:
     except Exception:
         return b""
 
+async def test_server_connection(ws_url: str) -> bool:
+    print("[*] Sunucu tüneli test ediliyor...")
+    try:
+        ssl_ctx = ssl.create_default_context() if ws_url.startswith("wss://") else None
+        async with websockets.connect(ws_url, ssl=ssl_ctx, open_timeout=10.0) as ws:
+            await ws.send(encrypt(b"example.com:80"))
+            resp = await asyncio.wait_for(ws.recv(), timeout=10.0)
+            if decrypt(resp) == b"OK":
+                print("[+] Sunucu tüneli DOĞRULANDI! Şifreli kanal açık.")
+                return True
+            else:
+                print("[-] Sunucu yanlış şifre veya beklenmeyen yanıt döndürdü.")
+                return False
+    except Exception as e:
+        print(f"[-] Sunucuya bağlanılamadı: {type(e).__name__} -> {e}")
+        return False
+
 async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_url: str):
     try:
-        request = await asyncio.wait_for(reader.read(8192), timeout=15.0)
+        request = await asyncio.wait_for(reader.read(8192), timeout=10.0)
         if not request:
             return
 
@@ -103,24 +120,17 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             else:
                 return
 
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
-            "Origin": ws_url.replace("wss://", "https://").replace("ws://", "http://")
-        }
-
         ssl_ctx = ssl.create_default_context() if ws_url.startswith("wss://") else None
 
         async with websockets.connect(
             ws_url,
-            additional_headers=headers,
             ssl=ssl_ctx,
-            open_timeout=15.0,
+            open_timeout=10.0,
             max_size=10 * 1024 * 1024
         ) as websocket:
             await websocket.send(encrypt(target.encode("utf-8")))
-            resp = await asyncio.wait_for(websocket.recv(), timeout=15.0)
+            resp = await asyncio.wait_for(websocket.recv(), timeout=10.0)
             if decrypt(resp) != b"OK":
-                print("[!] Sunucu tünel yanıtı doğrulamadı.")
                 return
 
             if is_connect:
@@ -164,7 +174,7 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             await asyncio.gather(browser_to_ws(), ws_to_browser())
 
     except Exception as e:
-        print(f"[!] Bağlantı uyarısı: {type(e).__name__}: {e}")
+        print(f"[!] Hata: {type(e).__name__}: {e}")
     finally:
         try:
             writer.close()
@@ -172,6 +182,11 @@ async def handle_browser(reader: asyncio.StreamReader, writer: asyncio.StreamWri
             pass
 
 async def main(ws_url: str):
+    ok = await test_server_connection(ws_url)
+    if not ok:
+        print("[!] Tünel testi başarısız olduğu için Proxy açılmadı.")
+        return
+
     server = await asyncio.start_server(
         lambda r, w: handle_browser(r, w, ws_url), LOCAL_HOST, LOCAL_PORT
     )
@@ -183,8 +198,6 @@ async def main(ws_url: str):
     try:
         async with server:
             await server.serve_forever()
-    except asyncio.CancelledError:
-        pass
     finally:
         set_windows_proxy(False)
 
@@ -197,4 +210,6 @@ if __name__ == "__main__":
     try:
         asyncio.run(main(target_url))
     except KeyboardInterrupt:
-        print("\n[!] VPN temiz bir şekilde kapatıldı.")
+        print("\n[!] Kapatılıyor...")
+        set_windows_proxy(False)
+        os._exit(0)
